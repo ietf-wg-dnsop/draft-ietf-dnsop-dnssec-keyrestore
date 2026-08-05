@@ -466,6 +466,41 @@ Trem = Tact + Iret
       </section>
     </section>
 
+    <section anchor="implementation-status" removeInRFC="true">
+      <name>Implementation status</name>
+      <t>
+        The procedures described in this document have been verified with the following implementations:
+      </t>
+      <section anchor="implementation-status-knot-dns">
+        <name>Knot DNS</name>
+        <t>
+          Manual steps required:
+        </t>
+        <ol spacing="normal">
+          <li>
+            <t>Import the old DNSKEY RR(s) into the key manager ("import-pub")</t>
+          </li>
+          <li>
+            <t>Generate a new DNSKEY RRset in an empty zone</t>
+          </li>
+          <li>
+            <t>Replace DNSKEY RRset + DNSKEY RRSIGs in the original zone with those from step 2</t>
+          </li>
+          <li>
+            <t>Load the modified zone from step 3 with "dnssec-signing: off"</t>
+          </li>
+        </ol>
+        <t>
+          Caveats:
+        </t>
+        <ul spacing="normal">
+          <li>
+            <t>Manually generating a new ZONEMD digest is not supported</t>
+          </li>
+        </ul>
+      </section>
+    </section>
+
     <section anchor="security-considerations">
       <name>Security Considerations</name>
       <t>
