@@ -6,6 +6,7 @@
 <!ENTITY RFC7958 PUBLIC "" "https://xml2rfc.ietf.org/public/rfc/bibxml/reference.RFC.7958.xml">
 <!ENTITY RFC8078 PUBLIC "" "https://xml2rfc.ietf.org/public/rfc/bibxml/reference.RFC.8078.xml">
 <!ENTITY RFC8174 PUBLIC "" "https://xml2rfc.ietf.org/public/rfc/bibxml/reference.RFC.8174.xml">
+<!ENTITY RFC8976 PUBLIC "" "https://xml2rfc.ietf.org/public/rfc/bibxml/reference.RFC.8976.xml">
 <!ENTITY RFC9364 PUBLIC "" "https://xml2rfc.ietf.org/public/rfc/bibxml/reference.RFC.9364.xml">
 <!ENTITY RFC9499 PUBLIC "" "https://xml2rfc.ietf.org/public/rfc/bibxml/reference.RFC.9499.xml">
 <!ENTITY RFC9824 PUBLIC "" "https://xml2rfc.ietf.org/public/rfc/bibxml/reference.RFC.9824.xml">
@@ -195,6 +196,14 @@
           For child zones where this update process is ordinarily handled using CDS/DNSKEY records (see <xref target="RFC8078"/>) the DS update needs to be performed manually if the ZSK or CSK is inoperable.
           This is because CDS/DNSKEY records added to the child zone cannot be signed with the inoperable key, and thus cannot be cryptographically validated.
           Additionally, introducing CDS/CDNSKEY records in the zone would change the type bitmap of the NSEC or NSEC3 record in the zone apex, which also cannot be re-signed with the inoperable key.
+        </t>
+      </section>
+
+      <section anchor="zonemd-considerations">
+        <name>ZONEMD considerations</name>
+        <t>
+          If the zone contains a ZONEMD record (see <xref target="RFC8976"/>), the changes made to the DNSKEY RRset will invalidate the Digest in this record.
+          Therefore a new ZONEMD record <bcp14>SHOULD</bcp14> be generated and DNSSEC-signed.
         </t>
       </section>
 
@@ -457,6 +466,41 @@ Trem = Tact + Iret
       </section>
     </section>
 
+    <section anchor="implementation-status" removeInRFC="true">
+      <name>Implementation status</name>
+      <t>
+        The procedures described in this document have been verified with the following implementations:
+      </t>
+      <section anchor="implementation-status-knot-dns">
+        <name>Knot DNS</name>
+        <t>
+          Manual steps required:
+        </t>
+        <ol spacing="normal">
+          <li>
+            <t>Import the old DNSKEY RR(s) into the key manager ("import-pub")</t>
+          </li>
+          <li>
+            <t>Generate a new DNSKEY RRset in an empty zone</t>
+          </li>
+          <li>
+            <t>Replace DNSKEY RRset + DNSKEY RRSIGs in the original zone with those from step 2</t>
+          </li>
+          <li>
+            <t>Load the modified zone from step 3 with "dnssec-signing: off"</t>
+          </li>
+        </ol>
+        <t>
+          Caveats:
+        </t>
+        <ul spacing="normal">
+          <li>
+            <t>Manually generating a new ZONEMD digest is not supported</t>
+          </li>
+        </ul>
+      </section>
+    </section>
+
     <section anchor="security-considerations">
       <name>Security Considerations</name>
       <t>
@@ -491,6 +535,7 @@ Trem = Tact + Iret
         &RFC7583;
         &RFC7958;
         &RFC8078;
+        &RFC8976;
         &RFC9499;
         &RFC9824;
 
