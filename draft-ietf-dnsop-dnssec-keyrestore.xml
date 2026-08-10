@@ -348,7 +348,7 @@ Trdy = Tpub + IpubP
           The ZSK <bcp14>MUST</bcp14> remain in the DNSKEY RRset.
         </t>
         <t>
-          If the ZSK is inoperable, the SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed withthe inoperable key.
+          If the ZSK is inoperable, the SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
           Any secondary name servers relying on IXFR/AXFR need to be manually forced to load the new version of the zone.
           The ZSK signing function can be restored using the procedure in the previous section.
         </t>
