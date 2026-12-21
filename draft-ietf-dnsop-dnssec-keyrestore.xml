@@ -184,7 +184,7 @@
           In case the SOA is changed, signed responses for existing records will remain valid, but denial of existence proofs for non-existent record types will become bogus.
         </t>
         <t>
-          To ensure the zone is still propagated, any secondary name servers relying on IXFR/AXFR need to be manually forced to load the new version of the zone.
+          To ensure the zone is still propagated, any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
         </t>
       </section>
 
@@ -241,7 +241,7 @@ Key N+1        Tpub    Trdy  Tact
         </t>
         <t>
           The SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
-          Any secondary name servers relying on IXFR/AXFR need to be manually forced to load the new version of the zone.
+          Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
         </t>
         <t>
           The new ZSK must be published long enough to guarantee that any cached DNSKEY RRset contains the new ZSK.
@@ -349,7 +349,7 @@ Trdy = Tpub + IpubP
         </t>
         <t>
           If the ZSK is inoperable, the SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
-          Any secondary name servers relying on IXFR/AXFR need to be manually forced to load the new version of the zone.
+          Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
           The ZSK signing function can be restored using the procedure in the previous section.
         </t>
         <t>
@@ -437,7 +437,7 @@ Trdy = Tpub + IpubP
         </t>
         <t>
           The SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
-          Any secondary name servers relying on IXFR/AXFR need to be manually forced to load the new version of the zone.
+          Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
         </t>
         <t>
           To ensure that no caches have DNSKEY RRset with the old CSK, the old DS record <bcp14>MUST</bcp14> remain in the parent zone for the duration of the retire interval (Iret), given by:
