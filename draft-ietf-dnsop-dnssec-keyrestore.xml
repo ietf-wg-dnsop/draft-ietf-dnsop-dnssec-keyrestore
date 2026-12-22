@@ -172,6 +172,14 @@
             Therefore, only the Double-DS method can be used.
             See <xref target="RFC7583"/> section 2.2.
           </t>
+          <section anchor="ksk.cdscdnskey-considerations">
+            <name>CDS/CDNSKEY</name>
+            <t>
+              For restoring an inoperable KSK, a new DS record needs to be added to the parent zone.
+              For child zones where this update process is ordinarily handled using CDS/CDNSKEY records (see <xref target="RFC8078"/>), implementations may remove the old DS/KSK from the CDS/CDNSKEY RRsets prematurely because it is inoperable.
+              To prevent such a scenario, CDS/CDNSKEY updates <bcp14>SHOULD</bcp14> be disabled during the full timeline of the restoration.
+            </t>
+          </section>
           <section anchor="ksk.key-rollover-considerations">
             <name>Key and Algorithm Rollovers</name>
             <t>
@@ -308,9 +316,10 @@ Iret = Dsgn + Dprp + TTLsig
             <name>CDS/CDNSKEY</name>
             <t>
               For restoring an inoperable KSK, a new DS record needs to be added to the parent zone.
-              For child zones where this update process is ordinarily handled using CDS/DNSKEY records (see <xref target="RFC8078"/>) the DS update needs to be performed manually if the ZSK is inoperable.
-              This is because CDS/DNSKEY records added to the child zone cannot be signed with the inoperable key, and thus cannot be cryptographically validated.
-              Additionally, introducing CDS/CDNSKEY records in the zone would change the type bitmap of the NSEC or NSEC3 record in the zone apex, which also cannot be re-signed with the inoperable key.
+              For child zones where this update process is ordinarily handled using CDS/CDNSKEY records (see <xref target="RFC8078"/>) the DS update needs to be performed manually if the ZSK is inoperable.
+              This is because CDS/CDNSKEY records added to the child zone cannot be signed with the inoperable ZSK, and thus cannot be cryptographically validated.
+              Additionally, introducing CDS/CDNSKEY records in the zone would change the type bitmap of the NSEC or NSEC3 record in the zone apex, which also cannot be re-signed with the inoperable ZSK.
+              Because of this, CDS/CDNSKEY updates <bcp14>MUST</bcp14> be disabled during the full timeline of the restoration.
             </t>
           </section>
 
@@ -407,6 +416,7 @@ Iret = Dsgn + Dprp + TTLsig
           </t>
           <t>
             Event 5: The old DS record can be removed from the parent zone at Trem.
+            If automated CDS/CDNSKEY updates were previously configured, this process can be re-enabled at this time.
           </t>
           <artwork><![CDATA[
   Trem = Tact + Iret
@@ -593,6 +603,7 @@ Iret = Dsgn + DprpC + max(TTLkey, TTLsig)
           </t>
           <t>
             Event 5: The old DS record can be removed from the parent zone at Trem.
+            If automated CDS/CDNSKEY updates were previously configured, this process can be re-enabled at this time.
           </t>
           <artwork><![CDATA[
 Trem = Tact + Iret
@@ -645,7 +656,13 @@ Trem = Tact + Iret
             <t>Replace DNSKEY RRset + DNSKEY RRSIGs in the original zone with those from step 2</t>
           </li>
           <li>
-            <t>Load the modified zone from step 3 with "dnssec-signing: off"</t>
+            <t>Load the modified zone from step 3 with "dnssec-signing: off" and "cds-cdnskey-publish: none"</t>
+          </li>
+          <li>
+            <t>Reload the zone with "dnssec-signing: on" and "cds-cdnskey-publish: none" when it may be modified again</t>
+          </li>
+          <li>
+            <t>Restore "cds-cdnskey-publish" to its original value once the old DS can be safely removed</t>
           </li>
         </ol>
         <t>
@@ -740,6 +757,15 @@ Trem = Tact + Iret
         </li>
         <li>
           <t>Stefan Ubbink</t>
+        </li>
+        <li>
+          <t>Ziyue Dang</t>
+        </li>
+        <li>
+          <t>Songwu Lu</t>
+        </li>
+        <li>
+          <t>Lixia Zhang</t>
         </li>
       </ul>
     </section>
