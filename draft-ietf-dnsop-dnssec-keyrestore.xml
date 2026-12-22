@@ -143,22 +143,11 @@
       </t>
       <t>
         While the DNSSEC private key cannot be restored because no functioning backups exist, the function of the zone can be restored.
-      </t>
-      <t>
-        The restore process uses slightly modified key rollover procedures from <xref target="RFC7583"/>.
-      </t>
-      <t>
-        During the restore process, the signing software operates on a pre-signed zone.
-        That is, the zone already contains a DNSKEY RRset and RRSIG RRsets.
-        The signing software might try to remove these records because the accompanying private key is no longer present.
-        The operator <bcp14>MUST</bcp14> prevent this, otherwise the zone will become bogus.
-      </t>
-      <t>
-        The signing software <bcp14>MUST NOT</bcp14> remove DNSKEYs until instructed to do so and <bcp14>SHOULD NOT</bcp14> remove old RRSIGs.
-        If a signer implementation does not support keeping the old RRSIG records in place these records, excluding the RRSIG for the old DNSKEY RRset, <bcp14>MUST</bcp14> be manually added back to the zone before publication.
-      </t>
-      <t>
         The exact process depends on which key(s) are inoperable and if the zone is signed with a split KSK / ZSK key pair or a Combined Signing Key (CSK).
+        The sections below describe the procedures for various situations.
+      </t>
+      <t>
+        The restore procedures use slightly modified key rollover procedures from <xref target="RFC7583"/>.
       </t>
       <t>
         Performing an Algorithm Rollover as described in <xref target="RFC6781"/> using the procedures defined in this document is <bcp14>NOT RECOMMENDED</bcp14>.
@@ -166,231 +155,365 @@
         Once this has been completed a regular algorithm rollover can be performed.
       </t>
 
-      <section anchor="key-rollover-considerations">
-        <name>Key Rollover Considerations</name>
+      <section anchor="ksk-inoperable">
+        <name>KSK inoperable</name>
         <t>
-          If a regular key rollover is in progress, the procedures described in this document can be followed.
-          They effectively cancel the ongoing key rollover and perform a new one.
+          If the KSK is inoperable but the ZSK can still be used, the procedure below can be followed.
+          In case the ZSK is also inoperable, follow the procedure in <xref target="ksk_zsk-inoperable"/> instead.
         </t>
-        <t>
-          If an algorithm rollover is in progress the procedures described in this document can be followed, with the exception that a new key <bcp14>MUST</bcp14> be added to the zone per algorithm for which there is an inoperable key.
-        </t>
+        <section anchor="ksk.considerations">
+          <name>Considerations</name>
+          <t>
+            Since the old KSK is inoperable, the DNSKEY RRset cannot be changed.
+            Therefore, only the Double-DS method can be used.
+            See <xref target="RFC7583"/> section 2.2.
+          </t>
+          <section anchor="ksk.key-rollover-considerations">
+            <name>Key and Algorithm Rollovers</name>
+            <t>
+              If a regular key rollover is in progress and the newest KSK has not yet been used for signing, its DS <bcp14>SHOULD</bcp14> be removed from the parent zone.
+              Otherwise, wait for one DNSKEY TTL so the existing rollover is complete and update the parent zone before starting with the restore procedure.
+              Once a new DNSKEY RRset is generated and signed, it <bcp14>MUST NOT</bcp14> contain the DNSKEY for which the DS has been removed from the parent zone.
+              It <bcp14>MUST</bcp14> contain all KSKs for which a DS exists in the parent zone.
+            </t>
+            <t>
+              If an algorithm rollover is in progress, a new KSK <bcp14>MUST</bcp14> be added to the zone per algorithm for which a DS exists in the parent zone.
+            </t>
+          </section>
+        </section>
+        <section anchor="ksk.restore">
+          <name>Restore procedure</name>
+          <t>
+            This procedure is described in <xref target="RFC7583"/>. See Section 3.3.2, Event 5 and further of that document.
+          </t>
+        </section>
+        <section anchor="ksk.requirements">
+          <name>Implementation requirements</name>
+          <t>
+             This procedure has no additional implementation requirements compared to <xref target="RFC7583"/>.
+          </t>
+        </section>
       </section>
 
-      <section anchor="soa-considerations">
-        <name>SOA considerations</name>
+      <section anchor="zsk-inoperable">
+        <name>ZSK inoperable</name>
         <t>
-          When restoring an inoperable ZSK or CSK, the SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed when introducing a new key in the DNSKEY RRset, because the SOA cannot be re-signed with the inoperable key.
-          In case the SOA is changed, signed responses for existing records will remain valid, but denial of existence proofs for non-existent record types will become bogus.
+          If the ZSK is inoperable but the KSK can still be used, the procedure below can be followed.
+          In case the KSK is also inoperable, follow the procedure in <xref target="ksk_zsk-inoperable"/> instead.
         </t>
-        <t>
-          To ensure the zone is still propagated, any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
-        </t>
-      </section>
+        <section anchor="zsk.considerations">
+          <name>Considerations</name>
+          <t>
+            Since the old ZSK is inoperable, it cannot be used to create new RRSIGs.
+            Because the KSK is still operable, it can be promoted to CSK and used to sign the zone.
+            This follows the Pre-Publication method from <xref target="RFC7583"/> section 2.1.
+          </t>
+          <t>
+            If key signing and zone signing functions are separated, the KSK private key needs to be exported from the key signing infrastructure and imported on the zone signing infrastructure.
+            This may not be possible, for example because a key signing HSM does not permit private key exports.
+            In such a scenario, the procedure in <xref target="ksk_zsk.zsk-restore"/> can be used instead to restore zone signing functionality, taking into account the considerations described in <xref target="ksk_zsk.considerations"/>.
+          </t>
+          <section anchor="zsk.key-rollover-considerations">
+            <name>Key and Algorithm Rollovers</name>
+            <t>
+              If a Pre-Publication key or algorithm rollover is in progress and the newest ZSK has not yet been used for signing, it <bcp14>MUST</bcp14> be removed from the DNSKEY RRset.
+              Otherwise, wait for the maximum TTL of all RRSIG records so the existing rollover is complete before starting with the restore procedure.
+            </t>
+          </section>
+        </section>
+        <section anchor="zsk.restore">
+          <name>Restore procedure</name>
+          <t>
+            Section 3.2.1 of <xref target="RFC7583"/> documents the timeline for the Pre-Publication method.
+          </t>
+          <t>
+            The following diagram shows the timeline of the restoration.
+            Time increases along the horizontal scale from left to right and the vertical lines indicate events in the process.
+            Significant times and time intervals are marked.
+          </t>
+          <artwork><![CDATA[
+                  |1|      |2|
+                   |        |
+Key N          - ->|<-Iret->|
+                   |        |
+Key N+1        --->|<----- - -
+                   |        |
+Key N                      Trem
+Key N+1           Tact
 
-      <section anchor="cdscdnskey-considerations">
-        <name>CDS/CDNSKEY considerations</name>
-        <t>
-          For restoring an inoperable KSK or CSK, a new DS record needs to be added to the parent zone.
-          For child zones where this update process is ordinarily handled using CDS/DNSKEY records (see <xref target="RFC8078"/>) the DS update needs to be performed manually if the ZSK or CSK is inoperable.
-          This is because CDS/DNSKEY records added to the child zone cannot be signed with the inoperable key, and thus cannot be cryptographically validated.
-          Additionally, introducing CDS/CDNSKEY records in the zone would change the type bitmap of the NSEC or NSEC3 record in the zone apex, which also cannot be re-signed with the inoperable key.
-        </t>
-      </section>
-
-      <section anchor="zonemd-considerations">
-        <name>ZONEMD considerations</name>
-        <t>
-          If the zone contains a ZONEMD record (see <xref target="RFC8976"/>), the changes made to the DNSKEY RRset will invalidate the Digest in this record.
-          Therefore a new ZONEMD record <bcp14>SHOULD</bcp14> be generated and DNSSEC-signed.
-        </t>
-      </section>
-
-      <section anchor="ksk-zsk-split-ksk-operable-zsk-inoperable">
-        <name>KSK / ZSK split, KSK operable, ZSK inoperable</name>
-        <t>
-          Since the old ZSK is inoperable, it cannot be used to create new RRSIGs.
-          Therefore the zone cannot be changed and only the Pre-Publication method can be used.
-          See <xref target="RFC7583"/> section 2.1.
-        </t>
-        <t>
-          Section 3.2.1 of <xref target="RFC7583"/> documents the timeline for this method.
-        </t>
-        <t>
-          The following diagram shows the timeline of the restoration.
-          Time increases along the horizontal scale from left to right and the vertical lines indicate events in the process.
-          Significant times and time intervals are marked.
-        </t>
-        <artwork><![CDATA[
-              |1|      |2|   |3|      |4|
-               |        |     |        |
-Key N         - - ----------->|<-Iret->|
-               |        |     |        |
-Key N+1        |<-Ipub->|<--->|<----- - -
-               |        |     |        |
-Key N                                 Trem
-Key N+1        Tpub    Trdy  Tact
-
-                  ---- Time ---->
-        ]]></artwork>
-        <t>
-          Event 1: The new ZSK is added to the DNSKEY RRset at its publication time (Tpub).
-        </t>
-        <t>
-          The inoperable ZSK and all RRSIGs it created <bcp14>MUST</bcp14> remain in the zone.
-        </t>
-        <t>
-          The SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
-          Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
-        </t>
-        <t>
-          The new ZSK must be published long enough to guarantee that any cached DNSKEY RRset contains the new ZSK.
-          This interval is the publication interval (Ipub), given by
-        </t>
-        <artwork><![CDATA[
-Ipub = Dprp + TTLkey
-        ]]></artwork>
-        <t>
-          Dprp is the propagation delay, the time it takes for changes to propagate to all authoritative nameserver instances.
-          TTLkey is the TTL of the DNSKEY RRset.
-        </t>
-        <t>
-          Event 2: The new ZSK can be used when it becomes ready at Trdy.
-        </t>
-        <artwork><![CDATA[
-Trdy = Tpub + Ipub.
-        ]]></artwork>
-        <t>
-          At this point the zone can be changed again.
-        </t>
-        <t>
-          Event 3: At some later time, the zone is signed with the new ZSK.
-          At this point RRSIGs from the inoperable ZSK can be removed.
-          The inoperable ZSK <bcp14>MUST</bcp14> be retained in the DNSKEY RRset.
-        </t>
-        <t>
-          Event 4: The inoperable ZSK can be removed after the retire interval (Iret).
-        </t>
-        <artwork><![CDATA[
+                ---- Time ---->
+          ]]></artwork>
+          <t>
+            Event 1: The zone can immediately be signed with the CSK, since this key is already in the zone.
+            At this point (Tact) RRSIGs from the inoperable ZSK can be removed.
+            The inoperable ZSK <bcp14>MUST</bcp14> be retained in the DNSKEY RRset.
+          </t>
+          <t>
+            Event 2: The inoperable ZSK can be removed after the retire interval (Iret).
+          </t>
+          <artwork><![CDATA[
 Iret = Dsgn + Dprp + TTLsig
-        ]]></artwork>
-        <t>
-          Dsgn is the delay needed to ensure that all existing RRsets are signed with the new ZSK, Dprp is the propagation delay and TTLsig is the maximum TTL of all RRSIG records.
-        </t>
-        <t>
-          Theoretically the Double-Signature method could be used as well.
-          In this case records in the zone can only be changed after the retire interval, which is at least as long as the publication interval of the Pre-Publication method.
-          The Double-Signature retire interval is given by:
-        </t>
-        <artwork><![CDATA[
-Iret = Dsgn + Dprp + max(TTLkey, TTLsig)
-        ]]></artwork>
+          ]]></artwork>
+          <t>
+            Dsgn is the delay needed to ensure that all existing RRsets are signed with the CSK, Dprp is the propagation delay and TTLsig is the maximum TTL of all RRSIG records.
+          </t>
+        </section>
+        <section anchor="zsk.requirements">
+          <name>Implementation requirements</name>
+          <t>
+            Signing implementations <bcp14>MUST</bcp14> support signing a DNSKEY RRset that contains records for which a private key is not available.
+          </t>
+          <t>
+            The signing software <bcp14>MUST NOT</bcp14> remove DNSKEYs until instructed to do so.
+          </t>
+        </section>
       </section>
 
-      <section anchor="ksk-zsk-split-ksk-inoperable">
-        <name>KSK / ZSK split, KSK inoperable</name>
+      <section anchor="ksk_zsk-inoperable">
+        <name>KSK and ZSK inoperable</name>
         <t>
-          Since the old KSK is inoperable, the DNSKEY RRset cannot be changed.
-          Therefore, only the Double-DS method can be used.
-          See <xref target="RFC7583"/> section 2.2.
+           If both the KSK and ZSK are inoperable, the procedure below can be followed.
         </t>
-        <t>
-          If the ZSK is inoperable as well, it <bcp14>MUST NOT</bcp14> be restored yet.
-        </t>
-        <t>
-          Section 3.3.2 of <xref target="RFC7583"/> documents the timeline for this method.
-        </t>
-        <t>
-          The following diagram shows the timeline of the restoration.
-          The diagram follows the convention described in Section 4.1.
-        </t>
-        <artwork><![CDATA[
-            |1|      |2|       |3|  |4|      |5|
-             |        |         |    |        |
-Key N       - ---------------------->|<-Iret->|
-             |        |         |    |        |
-Key N+1      |<-Dreg->|<-IpubP->|<-->|<------- -
-             |        |         |    |        |
-Key N                                        Trem
-Key N+1     Tsbm     Tpub      Trdy Tact
+        <section anchor="ksk_zsk.considerations">
+          <name>Considerations</name>
+          <t>
+            Since the old KSK is inoperable, the DNSKEY RRset cannot be changed.
+            Since the old ZSK is inoperable, it cannot be used to create new RRSIGs.
+            Because of this, the procedure below uses the Double-DS method for KSK restoration combined with the Pre-Publication method for ZSK restoration.
+            See <xref target="RFC7583"/> sections 2.1 and 2.2.
+          </t>
+          <t>
+            During the restore process, the signing software operates on a pre-signed zone.
+            That is, the zone already contains a DNSKEY RRset and RRSIG RRsets.
+            The signing software might try to remove these records because the accompanying private key is no longer present.
+            The operator <bcp14>MUST</bcp14> prevent this, otherwise the zone will become bogus.
+          </t>
 
-                 ---- Time ---->
-        ]]></artwork>
-        <t>
-          Event 1: A new DS record is added to the DS RRset in the parent zone, this is the submission time, Tsbm.
-        </t>
-        <t>
-          Event 2: After the registration delay, Dreg, the DS record is published in the parent zone. This is the publication time (Tpub).
-        </t>
-        <artwork><![CDATA[
-Tpub = Tsbm + Dreg.
-        ]]></artwork>
-        <t>
-          The DS record must be published long enough to guarantee that any cached DS RRset contains the new DS record.
-          This is the parent publication interval (IpubP).
-        </t>
-        <artwork><![CDATA[
-IpubP = DprpP + TTLds
-        ]]></artwork>
-        <t>
-          DprpP is the propagation delay of the parent zone, i.e. the time it takes for changes to propagate to all authoritative servers of the parent zone.
-          TTLds is the TTL of the DS RRset at the parent.
-        </t>
-        <t>
-          Event 3: The new KSK can be used when it becomes ready at Trdy.
-        </t>
-        <artwork><![CDATA[
-Trdy = Tpub + IpubP
-        ]]></artwork>
-        <t>
-          Event 4: At this point, Tact, the new KSK is added to the DNSKEY RRset and used to generate the DNSKEY RRSIG.
-          The old, inoperable KSK can be removed.
-          The ZSK <bcp14>MUST</bcp14> remain in the DNSKEY RRset.
-        </t>
-        <t>
-          If the ZSK is inoperable, the SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
-          Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
-          The ZSK signing function can be restored using the procedure in the previous section.
-        </t>
-        <t>
-          To ensure that no caches have DNSKEY RRset with the old KSK, the old DS record <bcp14>MUST</bcp14> remain in the parent zone for the duration of the retire interval (Iret), given by:
-         </t>
-        <artwork><![CDATA[
-Iret = DprpC + TTLkey
-        ]]></artwork>
-        <t>
-          DprpC is the child propagation delay, the time it takes for changes to propagate to all authoritative nameserver instances of the child zone.
-          TTLkey is the TTL of the DNSKEY RRset.
-        </t>
-        <t>
-          Event 5: The old DS record can be removed from the parent zone at Trem.
-        </t>
-        <artwork><![CDATA[
-Trem = Tact + Iret
-        ]]></artwork>
+          <section anchor="ksk_zsk.soa-considerations">
+            <name>SOA Serial</name>
+            <t>
+              When restoring an inoperable ZSK, the SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed when introducing a new key in the DNSKEY RRset, because the SOA cannot be re-signed with the inoperable key.
+              In case the SOA is changed, signed responses for existing records will remain valid, but denial of existence proofs for non-existent record types will become bogus.
+            </t>
+            <t>
+              To ensure the zone is still propagated, any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
+            </t>
+          </section>
+
+          <section anchor="ksk_zsk.cdscdnskey-considerations">
+            <name>CDS/CDNSKEY</name>
+            <t>
+              For restoring an inoperable KSK, a new DS record needs to be added to the parent zone.
+              For child zones where this update process is ordinarily handled using CDS/DNSKEY records (see <xref target="RFC8078"/>) the DS update needs to be performed manually if the ZSK is inoperable.
+              This is because CDS/DNSKEY records added to the child zone cannot be signed with the inoperable key, and thus cannot be cryptographically validated.
+              Additionally, introducing CDS/CDNSKEY records in the zone would change the type bitmap of the NSEC or NSEC3 record in the zone apex, which also cannot be re-signed with the inoperable key.
+            </t>
+          </section>
+
+          <section anchor="ksk_zsk.zonemd-considerations">
+            <name>ZONEMD</name>
+            <t>
+              If the zone contains a ZONEMD record (see <xref target="RFC8976"/>), the changes made to the DNSKEY RRset will invalidate the Digest in this record.
+              Therefore a new ZONEMD record <bcp14>SHOULD</bcp14> be generated and DNSSEC-signed.
+            </t>
+          </section>
+
+          <section anchor="ksk_zsk.key-rollover-considerations">
+            <name>Key and Algorithm Rollovers</name>
+            <t>
+              If a regular key rollover is in progress and the newest KSK has not yet been used for signing, its DS <bcp14>SHOULD</bcp14> be removed from the parent zone.
+              Otherwise, wait for one DNSKEY TTL so the existing rollover is complete and update the parent zone before starting with the restore procedure.
+              Once a new DNSKEY RRset is generated and signed, it <bcp14>MUST NOT</bcp14> contain the DNSKEY for which the DS has been removed from the parent zone.
+              It <bcp14>MUST</bcp14> contain all KSKs for which a DS exists in the parent zone.
+            </t>
+            <t>
+              If a KSK algorithm rollover is in progress, a new KSK <bcp14>MUST</bcp14> be added to the zone per algorithm for which a DS exists in the parent zone.
+            </t>
+            <t>
+              If a ZSK Pre-Publication key or algorithm rollover is in progress and the newest ZSK has not yet been used for signing, it <bcp14>MUST</bcp14> be removed from the DNSKEY RRset once this is re-generated.
+              Otherwise, wait for the maximum TTL of all RRSIG records so the existing rollover is complete before starting with the restore procedure.
+            </t>
+          </section>
+
+        </section>
+        <section anchor="ksk_zsk.ksk-restore">
+          <name>KSK restore procedure</name>
+          <t>
+            The following diagram shows the timeline of the KSK restoration.
+            Time increases along the horizontal scale from left to right and the vertical lines indicate events in the process.
+            Significant times and time intervals are marked.
+          </t>
+          <artwork><![CDATA[
+              |1|      |2|       |3|  |4|      |5|
+               |        |         |    |        |
+  Key N       - ---------------------->|<-Iret->|
+               |        |         |    |        |
+  Key N+1      |<-Dreg->|<-IpubP->|<-->|<------- -
+               |        |         |    |        |
+  Key N                                        Trem
+  Key N+1     Tsbm     Tpub      Trdy Tact
+
+                   ---- Time ---->
+          ]]></artwork>
+          <t>
+            Event 1: A new DS record is added to the DS RRset in the parent zone, this is the submission time, Tsbm.
+          </t>
+          <t>
+            Event 2: After the registration delay, Dreg, the DS record is published in the parent zone. This is the publication time (Tpub).
+          </t>
+          <artwork><![CDATA[
+  Tpub = Tsbm + Dreg.
+          ]]></artwork>
+          <t>
+            The DS record must be published long enough to guarantee that any cached DS RRset contains the new DS record.
+            This is the parent publication interval (IpubP).
+          </t>
+          <artwork><![CDATA[
+  IpubP = DprpP + TTLds
+          ]]></artwork>
+          <t>
+            DprpP is the propagation delay of the parent zone, i.e. the time it takes for changes to propagate to all authoritative servers of the parent zone.
+            TTLds is the TTL of the DS RRset at the parent.
+          </t>
+          <t>
+            Event 3: The new KSK can be used when it becomes ready at Trdy.
+          </t>
+          <artwork><![CDATA[
+  Trdy = Tpub + IpubP
+          ]]></artwork>
+          <t>
+            Event 4: At this point, Tact, the new KSK is added to the DNSKEY RRset and used to generate the DNSKEY RRSIG.
+            The old, inoperable KSK can be removed.
+            The ZSK <bcp14>MUST</bcp14> remain in the DNSKEY RRset.
+          </t>
+          <t>
+            If the ZSK is inoperable, the SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
+            Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
+            The ZSK signing function can be restored using the procedure in the next section.
+          </t>
+          <t>
+            To ensure that no caches have DNSKEY RRset with the old KSK, the old DS record <bcp14>MUST</bcp14> remain in the parent zone for the duration of the retire interval (Iret), given by:
+           </t>
+          <artwork><![CDATA[
+  Iret = DprpC + TTLkey
+          ]]></artwork>
+          <t>
+            DprpC is the child propagation delay, the time it takes for changes to propagate to all authoritative nameserver instances of the child zone.
+            TTLkey is the TTL of the DNSKEY RRset.
+          </t>
+          <t>
+            Event 5: The old DS record can be removed from the parent zone at Trem.
+          </t>
+          <artwork><![CDATA[
+  Trem = Tact + Iret
+          ]]></artwork>
+        </section>
+
+        <section anchor="ksk_zsk.zsk-restore">
+          <name>ZSK restore procedure</name>
+          <t>
+            The following diagram shows the timeline of the restoration of the ZSK.
+            The diagram follows the convention described in <xref target="ksk_zsk.ksk-restore"/>.
+          </t>
+          <artwork><![CDATA[
+                |1|      |2|   |3|      |4|
+                 |        |     |        |
+  Key N         - - ----------->|<-Iret->|
+                 |        |     |        |
+  Key N+1        |<-Ipub->|<--->|<----- - -
+                 |        |     |        |
+  Key N                                 Trem
+  Key N+1        Tpub    Trdy  Tact
+
+                    ---- Time ---->
+          ]]></artwork>
+          <t>
+            Event 1: The new ZSK is added to the DNSKEY RRset at its publication time (Tpub).
+          </t>
+          <t>
+            The inoperable ZSK and all RRSIGs it created <bcp14>MUST</bcp14> remain in the zone.
+          </t>
+          <t>
+            The SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
+            Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
+          </t>
+          <t>
+            The new ZSK must be published long enough to guarantee that any cached DNSKEY RRset contains the new ZSK.
+            This interval is the publication interval (Ipub), given by
+          </t>
+          <artwork><![CDATA[
+  Ipub = Dprp + TTLkey
+          ]]></artwork>
+          <t>
+            Dprp is the propagation delay, the time it takes for changes to propagate to all authoritative nameserver instances.
+            TTLkey is the TTL of the DNSKEY RRset.
+          </t>
+          <t>
+            Event 2: The new ZSK can be used when it becomes ready at Trdy.
+          </t>
+          <artwork><![CDATA[
+  Trdy = Tpub + Ipub.
+          ]]></artwork>
+          <t>
+            At this point the zone can be changed again.
+          </t>
+          <t>
+            Event 3: At some later time, the zone is signed with the new ZSK.
+            At this point RRSIGs from the inoperable ZSK can be removed.
+            The inoperable ZSK <bcp14>MUST</bcp14> be retained in the DNSKEY RRset.
+          </t>
+          <t>
+            Event 4: The inoperable ZSK can be removed after the retire interval (Iret).
+          </t>
+          <artwork><![CDATA[
+  Iret = Dsgn + Dprp + TTLsig
+          ]]></artwork>
+          <t>
+            Dsgn is the delay needed to ensure that all existing RRsets are signed with the new ZSK, Dprp is the propagation delay and TTLsig is the maximum TTL of all RRSIG records.
+          </t>
+          <t>
+            Theoretically the Double-Signature method could be used as well.
+            In this case records in the zone can only be changed after the retire interval, which is at least as long as the publication interval of the Pre-Publication method.
+            The Double-Signature retire interval is given by:
+          </t>
+          <artwork><![CDATA[
+  Iret = Dsgn + Dprp + max(TTLkey, TTLsig)
+          ]]></artwork>
+        </section>
+
+        <section anchor="ksk_zsk.requirements">
+          <name>Implementation requirements</name>
+          <t>
+             Signing implementations <bcp14>MUST</bcp14> support signing a DNSKEY RRset that contains records for which a private key is not available.
+          </t>
+          <t>
+            The signing software <bcp14>MUST NOT</bcp14> remove DNSKEYs until instructed to do so and <bcp14>SHOULD NOT</bcp14> remove old RRSIGs.
+            If a signer implementation does not support keeping the old RRSIG records in place these records, excluding the RRSIG for the old DNSKEY RRset, <bcp14>MUST</bcp14> be manually added back to the zone before publication.
+          </t>
+          <t>
+            Secondary server implementations <bcp14>MUST</bcp14> support forced AXFRs of a zone, ignoring the SOA Serial.
+          </t>
+        </section>
       </section>
 
       <section anchor="csk-inoperable">
         <name>CSK inoperable</name>
         <t>
-          Since the old CSK is inoperable, the DNSKEY RRset cannot be changed.
-          Therefore, only the Double-DS method can be used.
-          See <xref target="RFC7583"/> section 2.2.
+           If the CSK is inoperable, the procedure below can be followed.
         </t>
-        <t>
-          Section 3.3.2 of <xref target="RFC7583"/> documents the timeline for this method.
-        </t>
-        <t>
-          Since the CSK is also used to sign the zone, the timing of the Double-DS method needs to be adjusted.
-        </t>
-        <t>
-          The inoperable CSK and all RRSIGs it created <bcp14>MUST</bcp14> remain in the zone.
-        </t>
-        <t>
-          The following diagram shows the timeline of the restoration.
-          The diagram follows the convention described in Section 4.1.
-        </t>
-        <artwork><![CDATA[
+        <section anchor="csk.considerations">
+          <name>Considerations</name>
+          <t>
+            An inoperable CSK is similar to an inoperable KSK+ZSK. Therefore the considerations in <xref target="ksk_zsk.considerations"/> also apply to the CSK restore procedure.
+          </t>
+        </section>
+        <section anchor="csk.restore">
+          <name>Restore procedure</name>
+          <t>
+            The following diagram shows the timeline of the restoration of the CSK.
+            The diagram follows the convention described in <xref target="ksk_zsk.ksk-restore"/>.
+          </t>
+          <artwork><![CDATA[
             |1|      |2|       |3|  |4|      |5|
              |        |         |    |        |
 Key N       - ---------------------->|<-Iret->|
@@ -401,67 +524,81 @@ Key N                                        Trem
 Key N+1     Tsbm     Tpub      Trdy Tact
 
                  ---- Time ---->
-        ]]></artwork>
-        <t>
-          Event 1: A new DS record is added to the DS RRset in the parent zone, this is the submission time, Tsbm.
-        </t>
-        <t>
-          Event 2: After the registration delay, Dreg, the DS record is published in the parent zone. This is the publication time (Tpub).
-        </t>
-        <artwork><![CDATA[
+          ]]></artwork>
+          <t>
+            Event 1: A new DS record is added to the DS RRset in the parent zone, this is the submission time, Tsbm.
+          </t>
+          <t>
+            Event 2: After the registration delay, Dreg, the DS record is published in the parent zone. This is the publication time (Tpub).
+          </t>
+          <artwork><![CDATA[
 Tpub = Tsbm + Dreg.
-        ]]></artwork>
-        <t>
-          The DS record must be published long enough to guarantee that any cached DS RRset contains the new DS record.
-          This is the parent publication interval (IpubP) given by
-        </t>
-        <artwork><![CDATA[
-IpubP = DprpP + TTLds
-        ]]></artwork>
-        <t>
-          DprpP is the propagation delay of the parent zone, i.e. the time it takes for changes to propagate to all authoritative servers of the parent zone.
-          TTLds is the TTL of the DS RRset at the parent.
-        </t>
-        <t>
-          Event 3: The new CSK can be used when it becomes ready at Trdy.
-        </t>
-        <artwork><![CDATA[
+          ]]></artwork>
+          <t>
+            The DS record must be published long enough to guarantee that any cached DS RRset contains the new DS record.
+            This is the parent publication interval (IpubP) given by
+          </t>
+          <artwork><![CDATA[
+  IpubP = DprpP + TTLds
+          ]]></artwork>
+          <t>
+            DprpP is the propagation delay of the parent zone, i.e. the time it takes for changes to propagate to all authoritative servers of the parent zone.
+            TTLds is the TTL of the DS RRset at the parent.
+          </t>
+          <t>
+            Event 3: The new CSK can be used when it becomes ready at Trdy.
+          </t>
+          <artwork><![CDATA[
 Trdy = Tpub + IpubP
-        ]]></artwork>
-        <t>
-          Event 4: At this point the new CSK is added to the DNSKEY RRset and used to generate the DNSKEY RRSIG.
-        </t>
-        <t>
-          The old, inoperable CSK <bcp14>MUST</bcp14> remain in the DNSKEY RRset.
-          The RRSIGs generated by the inoperable CSK <bcp14>MUST</bcp14> remain in the zone.
-        </t>
-        <t>
-          The SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
-          Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
-        </t>
-        <t>
-          To ensure that no caches have DNSKEY RRset with the old CSK, the old DS record <bcp14>MUST</bcp14> remain in the parent zone for the duration of the retire interval (Iret), given by:
-        </t>
-        <artwork><![CDATA[
+          ]]></artwork>
+          <t>
+            Event 4: At this point the new CSK is added to the DNSKEY RRset and used to generate the DNSKEY RRSIG.
+          </t>
+          <t>
+            The old, inoperable CSK <bcp14>MUST</bcp14> remain in the DNSKEY RRset.
+            The RRSIGs generated by the inoperable CSK <bcp14>MUST</bcp14> remain in the zone.
+          </t>
+          <t>
+            The SOA record of the zone <bcp14>SHOULD NOT</bcp14> be changed at this point in time, because it cannot be re-signed with the inoperable key.
+            Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
+          </t>
+          <t>
+            To ensure that no caches have DNSKEY RRset with the old CSK, the old DS record <bcp14>MUST</bcp14> remain in the parent zone for the duration of the retire interval (Iret), given by:
+          </t>
+          <artwork><![CDATA[
 Iret = Dsgn + DprpC + max(TTLkey, TTLsig)
-        ]]></artwork>
-        <t>
-          Dsgn is the delay needed to ensure that all existing RRsets are signed with the new CSK.
-          DprpC is the child propagation delay, the time it takes for changes to propagate to all authoritative nameserver instances of the child zone.
-          TTLkey is the TTL of the DNSKEY RRset and TTLsig is the maximum TTL of all RRSIG records.
-        </t>
-        <t>
-          Event 5: The old DS record can be removed from the parent zone at Trem.
-        </t>
-        <artwork><![CDATA[
+          ]]></artwork>
+          <t>
+            Dsgn is the delay needed to ensure that all existing RRsets are signed with the new CSK.
+            DprpC is the child propagation delay, the time it takes for changes to propagate to all authoritative nameserver instances of the child zone.
+            TTLkey is the TTL of the DNSKEY RRset and TTLsig is the maximum TTL of all RRSIG records.
+          </t>
+          <t>
+            Event 5: The old DS record can be removed from the parent zone at Trem.
+          </t>
+          <artwork><![CDATA[
 Trem = Tact + Iret
-        ]]></artwork>
-        <t>
-          At the same time the old, inoperable CSK and all its signatures can be removed as well.
-        </t>
-        <t>
-          At this point the zone can be changed again.
-        </t>
+          ]]></artwork>
+          <t>
+            At the same time the old, inoperable CSK and all its signatures can be removed as well.
+          </t>
+          <t>
+            At this point the zone can be changed again.
+          </t>
+        </section>
+        <section anchor="csk.requirements">
+          <name>Implementation requirements</name>
+          <t>
+             Signing implementations <bcp14>MUST</bcp14> support signing a DNSKEY RRset that contains records for which a private key is not available.
+          </t>
+          <t>
+            The signing software <bcp14>MUST NOT</bcp14> remove DNSKEYs until instructed to do so and <bcp14>SHOULD NOT</bcp14> remove old RRSIGs.
+            If a signer implementation does not support keeping the old RRSIG records in place these records, excluding the RRSIG for the old DNSKEY RRset, <bcp14>MUST</bcp14> be manually added back to the zone before publication.
+          </t>
+          <t>
+            Secondary server implementations <bcp14>MUST</bcp14> support forced AXFRs of a zone, ignoring the SOA Serial.
+          </t>
+        </section>
       </section>
     </section>
 
@@ -575,6 +712,12 @@ Trem = Tact + Iret
         </li>
         <li>
           <t>Wes Hardaker</t>
+        </li>
+        <li>
+          <t>Philip Homburg</t>
+        </li>
+        <li>
+          <t>Stefan Ubbink</t>
         </li>
       </ul>
     </section>
