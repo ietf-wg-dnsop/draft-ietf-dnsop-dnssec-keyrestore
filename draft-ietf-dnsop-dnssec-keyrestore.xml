@@ -154,6 +154,10 @@
         If an algorithm rollover is not already in progress, signing using the currently used algorithm should be restored first using the procedures defined in this document.
         Once this has been completed a regular algorithm rollover can be performed.
       </t>
+      <t>
+        The procedures in this document all contain waiting times related to expiry of cached DNSKEY and RRSIGs records.
+        Zone owners <bcp14>SHOULD</bcp14> consider implementing low TTLs for records in signed zones, to facilitate short key rollover and restoration timelines.
+      </t>
 
       <section anchor="ksk-inoperable">
         <name>KSK inoperable</name>
