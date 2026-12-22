@@ -314,7 +314,7 @@ Iret = Dsgn + Dprp + TTLsig
             <name>ZONEMD</name>
             <t>
               If the zone contains a ZONEMD record (see <xref target="RFC8976"/>), the changes made to the DNSKEY RRset will invalidate the Digest in this record.
-              Therefore a new ZONEMD record <bcp14>SHOULD</bcp14> be generated and DNSSEC-signed.
+              Therefore a new ZONEMD record <bcp14>SHOULD</bcp14> be generated and DNSSEC-signed with the newly created ZSK.
             </t>
           </section>
 
@@ -438,6 +438,11 @@ Iret = Dsgn + Dprp + TTLsig
             Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
           </t>
           <t>
+            When ZONEMD is in use, a new record <bcp14>SHOULD</bcp14> be generated using the new ZSK.
+            If this is not possible, the ZONEMD record <bcp14>MUST</bcp14> be removed from the zone until the restore procedure has been completed.
+            In the latter case, ZONEMD verification <bcp14>MUST</bcp14> be temporarily disabled on secondary servers before transferring the new version of the zone.
+          </t>
+          <t>
             The new ZSK must be published long enough to guarantee that any cached DNSKEY RRset contains the new ZSK.
             This interval is the publication interval (Ipub), given by
           </t>
@@ -456,6 +461,7 @@ Iret = Dsgn + Dprp + TTLsig
           ]]></artwork>
           <t>
             At this point the zone can be changed again.
+            If a ZONEMD record was removed at Event 1, a new record can now be generated and added.
           </t>
           <t>
             Event 3: At some later time, the zone is signed with the new ZSK.
@@ -489,6 +495,9 @@ Iret = Dsgn + Dprp + TTLsig
           <t>
             The signing software <bcp14>MUST NOT</bcp14> remove DNSKEYs until instructed to do so and <bcp14>SHOULD NOT</bcp14> remove old RRSIGs.
             If a signer implementation does not support keeping the old RRSIG records in place these records, excluding the RRSIG for the old DNSKEY RRset, <bcp14>MUST</bcp14> be manually added back to the zone before publication.
+          </t>
+          <t>
+            Signer implementations <bcp14>SHOULD</bcp14> support generating a new ZONEMD record for a zone, executed independently from the rest of the signing process.
           </t>
           <t>
             Secondary server implementations <bcp14>MUST</bcp14> support forced AXFRs of a zone, ignoring the SOA Serial.
@@ -563,6 +572,11 @@ Trdy = Tpub + IpubP
             Any secondary name servers relying on SOA serial comparisons for triggering zone transfers need to be manually forced to load the new version of the zone.
           </t>
           <t>
+            When ZONEMD is in use, a new record <bcp14>SHOULD</bcp14> be generated using the new ZSK.
+            If this is not possible, the ZONEMD record <bcp14>MUST</bcp14> be removed from the zone until the restore procedure has been completed.
+            In the latter case, ZONEMD verification <bcp14>MUST</bcp14> be temporarily disabled on secondary servers before transferring the new version of the zone.
+          </t>
+          <t>
             To ensure that no caches have DNSKEY RRset with the old CSK, the old DS record <bcp14>MUST</bcp14> remain in the parent zone for the duration of the retire interval (Iret), given by:
           </t>
           <artwork><![CDATA[
@@ -584,6 +598,7 @@ Trem = Tact + Iret
           </t>
           <t>
             At this point the zone can be changed again.
+            If a ZONEMD record was removed at Event 4, a new record can now be generated and added.
           </t>
         </section>
         <section anchor="csk.requirements">
@@ -594,6 +609,9 @@ Trem = Tact + Iret
           <t>
             The signing software <bcp14>MUST NOT</bcp14> remove DNSKEYs until instructed to do so and <bcp14>SHOULD NOT</bcp14> remove old RRSIGs.
             If a signer implementation does not support keeping the old RRSIG records in place these records, excluding the RRSIG for the old DNSKEY RRset, <bcp14>MUST</bcp14> be manually added back to the zone before publication.
+          </t>
+          <t>
+            Signer implementations <bcp14>SHOULD</bcp14> support generating a new ZONEMD record for a zone, executed independently from the rest of the signing process.
           </t>
           <t>
             Secondary server implementations <bcp14>MUST</bcp14> support forced AXFRs of a zone, ignoring the SOA Serial.
